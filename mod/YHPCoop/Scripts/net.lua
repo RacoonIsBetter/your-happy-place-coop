@@ -14,7 +14,7 @@ end
 function Net.new(upPath, downPath)
     return setmetatable({
         upPath = upPath, downPath = downPath, handlers = {},
-        run = 0, epoch = 0, id = nil, mode = nil, players = {},
+        epoch = 0, id = nil, mode = nil, players = {},
     }, Net)
 end
 
@@ -49,10 +49,10 @@ function Net:write(line)
     if self.up then self.up:write(line, "\n") end
 end
 
-function Net:sendPos(x, y, z, pitch, yaw, roll)
-    self:write(string.format("POS %.1f %.1f %.1f %.1f %.1f %.1f", x, y, z, pitch, yaw, roll))
+function Net:sendPos(x, y, z, pitch, yaw, roll, map)
+    self:write(string.format("POS %.1f %.1f %.1f %.1f %.1f %.1f %d", x, y, z, pitch, yaw, roll, map))
 end
-function Net:sendEvent(key) self:write("EVENT " .. self.run .. " " .. encode(key)) end
+function Net:sendEvent(key) self:write("EVENT " .. self.epoch .. " " .. encode(key)) end
 function Net:sendGate(section) self:write("GATE " .. self.epoch .. " " .. encode(section)) end
 function Net:sendUngate() self:write("UNGATE " .. self.epoch) end
 function Net:sendDied() self:write("DIED " .. self.epoch) end
@@ -67,8 +67,8 @@ local parse = {
         n:emit("welcome", n.id, n.mode)
     end,
     STATE = function(n, f)
-        n.run, n.epoch = tonumber(f[2]), tonumber(f[3])
-        n:emit("state", section(f[4]))
+        n.epoch = tonumber(f[2])
+        n:emit("state", section(f[3]))
     end,
     PLAYER = function(n, f)
         local id = tonumber(f[2])
@@ -84,11 +84,11 @@ local parse = {
         local p = n.players[tonumber(f[2])]
         if not p then return end
         p.pos = { x = tonumber(f[3]), y = tonumber(f[4]), z = tonumber(f[5]),
-                  pitch = tonumber(f[6]), yaw = tonumber(f[7]), roll = tonumber(f[8]) }
+                  pitch = tonumber(f[6]), yaw = tonumber(f[7]), roll = tonumber(f[8]), map = tonumber(f[9]) }
     end,
     EVENT = function(n, f)
         local from = tonumber(f[2])
-        n:emit("event", decode(f[4]), from, from == n.id)
+        n:emit("event", decode(f[3]), from, from == n.id)
     end,
     WAIT = function(n, f) n:emit("wait", tonumber(f[2]), tonumber(f[3])) end,
     DEAD = function(n, f)
@@ -97,14 +97,14 @@ local parse = {
         n:emit("dead", id, id == n.id)
     end,
     ADVANCE = function(n, f)
-        n.run, n.epoch = tonumber(f[2]), tonumber(f[3])
+        n.epoch = tonumber(f[2])
         n:revive()
-        n:emit("advance", section(f[4]))
+        n:emit("advance", section(f[3]))
     end,
-    RESTART = function(n, f)
-        n.run, n.epoch = tonumber(f[2]), tonumber(f[3])
+    RELOAD = function(n, f)
+        n.epoch = tonumber(f[2])
         n:revive()
-        n:emit("restart", tonumber(f[4]))
+        n:emit("reload", section(f[3]), tonumber(f[4]))
     end,
     OFFLINE = function(n, f)
         n.id, n.players = nil, {}

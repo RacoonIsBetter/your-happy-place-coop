@@ -154,7 +154,7 @@ func (s *Server) dispatch(c *client, f []string) {
 	defer s.mu.Unlock()
 	var out []string
 	switch {
-	case f[0] == "POS" && len(f) == 7:
+	case f[0] == "POS" && len(f) == 8:
 		for _, v := range f[1:] {
 			n, err := strconv.ParseFloat(v, 64)
 			if err != nil || math.IsNaN(n) || math.IsInf(n, 0) {

@@ -11,8 +11,11 @@ type Mode string
 
 const (
 	Normal      Mode = "normal"      // dead players spectate until the next section
-	SharedDeath Mode = "shareddeath" // one death restarts the run for everyone
+	SharedDeath Mode = "shareddeath" // one death restarts the game for everyone
 )
+
+// GateEnd is the gate players reach when the credits return them to the menu.
+const GateEnd = "end"
 
 type Player struct {
 	ID    int
@@ -25,8 +28,7 @@ type Player struct {
 // It is not safe for concurrent use.
 type State struct {
 	Mode    Mode
-	Run     int    // increases on every restart
-	Epoch   int    // increases on every restart and section change
+	Epoch   int    // increases on every section change, retry and restart
 	Section string // "" is the start of the game
 	Events  []string
 	seen    map[string]bool
@@ -34,7 +36,7 @@ type State struct {
 }
 
 func NewState(mode Mode) *State {
-	return &State{Mode: mode, Run: 1, Epoch: 1, seen: map[string]bool{}, Players: map[int]*Player{}}
+	return &State{Mode: mode, Epoch: 1, seen: map[string]bool{}, Players: map[int]*Player{}}
 }
 
 func (s *State) Join(id int, name string) *Player {
@@ -52,23 +54,23 @@ func (s *State) Leave(id int) []string {
 	out := []string{fmt.Sprintf("LEFT %d", id)}
 	if len(s.Players) == 0 {
 		// Nobody is left to share this run with, so the next one starts clean.
-		s.reset()
+		s.enter("")
 		return out
 	}
 	if s.living() == 0 {
-		return append(out, s.restart(id)...)
+		return append(out, s.reload(s.Section, id)...)
 	}
 	return append(out, s.checkGate()...)
 }
 
-// Event records shared puzzle progress. Events from an earlier run are ignored.
-func (s *State) Event(id, run int, key string) []string {
-	if run != s.Run || s.seen[key] {
+// Event records shared puzzle progress in the current section.
+func (s *State) Event(id, epoch int, key string) []string {
+	if epoch != s.Epoch || s.seen[key] {
 		return nil
 	}
 	s.seen[key] = true
 	s.Events = append(s.Events, key)
-	return []string{fmt.Sprintf("EVENT %d %d %s", id, s.Run, key)}
+	return []string{fmt.Sprintf("EVENT %d %s", id, key)}
 }
 
 // Gate marks a living player as standing at the way into section.
@@ -90,8 +92,8 @@ func (s *State) Ungate(id, epoch int) []string {
 	return []string{s.waitLine()}
 }
 
-// Died applies the death rule. If nobody is left alive the run restarts in
-// either mode, because no one could reach the next section.
+// Died applies the death rule. If nobody is left alive in normal mode the
+// section starts over, as it does in the single-player game.
 func (s *State) Died(id, epoch int) []string {
 	p := s.Players[id]
 	if p == nil || !p.Alive || epoch != s.Epoch {
@@ -100,17 +102,20 @@ func (s *State) Died(id, epoch int) []string {
 	p.Alive = false
 	p.Gate = ""
 	out := []string{fmt.Sprintf("DEAD %d", id)}
-	if s.Mode == SharedDeath || s.living() == 0 {
-		return append(out, s.restart(id)...)
+	if s.Mode == SharedDeath {
+		return append(out, s.reload("", id)...)
+	}
+	if s.living() == 0 {
+		return append(out, s.reload(s.Section, id)...)
 	}
 	return append(out, s.checkGate()...)
 }
 
 // Snapshot is what a joining player needs to catch up.
 func (s *State) Snapshot() []string {
-	out := []string{fmt.Sprintf("STATE %d %d %s", s.Run, s.Epoch, token(s.Section))}
+	out := []string{fmt.Sprintf("STATE %d %s", s.Epoch, token(s.Section))}
 	for _, k := range s.Events {
-		out = append(out, fmt.Sprintf("EVENT 0 %d %s", s.Run, k))
+		out = append(out, fmt.Sprintf("EVENT 0 %s", k))
 	}
 	return out
 }
@@ -156,27 +161,25 @@ func (s *State) checkGate() []string {
 	if !all || target == "" {
 		return []string{s.waitLine()}
 	}
-	s.Section = target
-	s.Epoch++
-	s.revive()
-	return []string{fmt.Sprintf("ADVANCE %d %d %s", s.Run, s.Epoch, token(s.Section))}
+	if target == GateEnd {
+		return s.reload("", 0)
+	}
+	s.enter(target)
+	return []string{fmt.Sprintf("ADVANCE %d %s", s.Epoch, token(s.Section))}
 }
 
-func (s *State) restart(by int) []string {
-	s.reset()
-	return []string{fmt.Sprintf("RESTART %d %d %d", s.Run, s.Epoch, by)}
+// reload sends everyone to the start of section. by is the player whose death
+// or exit caused it, 0 when the game was finished.
+func (s *State) reload(section string, by int) []string {
+	s.enter(section)
+	return []string{fmt.Sprintf("RELOAD %d %s %d", s.Epoch, token(s.Section), by)}
 }
 
-func (s *State) reset() {
-	s.Run++
+func (s *State) enter(section string) {
 	s.Epoch++
-	s.Section = ""
+	s.Section = section
 	s.Events = nil
 	s.seen = map[string]bool{}
-	s.revive()
-}
-
-func (s *State) revive() {
 	for _, p := range s.Players {
 		p.Alive = true
 		p.Gate = ""
