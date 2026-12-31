@@ -16,7 +16,17 @@ end
 
 local function valid(o) return o ~= nil and o:IsValid() end
 
-function Game:log(text) print("[YHPCoop] " .. text .. "\n") end
+-- YHPCOOP_LOG names an extra log file, for testing two games on one computer.
+local extraLog = os.getenv("YHPCOOP_LOG")
+
+function Game:log(text)
+    print("[YHPCoop] " .. text .. "\n")
+    local f = extraLog and io.open(extraLog, "a")
+    if f then
+        f:write(os.date("%H:%M:%S "), text, "\n")
+        f:close()
+    end
+end
 
 function Game:say(text)
     self:log(text)

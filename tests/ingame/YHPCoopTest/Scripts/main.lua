@@ -8,7 +8,12 @@ if not role then return end
 
 local wait = role == "A" and 8 or 16 -- B reaches every exit later than A
 local map, since, last
-local function log(s) print(string.format("[YHPTest %s] %s\n", role, s)) end
+local file = os.getenv("YHPCOOP_LOG")
+local function log(s)
+    print(string.format("[YHPTest %s] %s\n", role, s))
+    local f = file and io.open(file, "a")
+    if f then f:write(os.date("%H:%M:%S "), "TEST ", s, "\n") f:close() end
+end
 local function one(class)
     for _, a in ipairs(FindAllOf(class) or {}) do
         if a:IsValid() and a:GetFullName():find("/Maps/" .. map .. ".", 1, true) then return a end
