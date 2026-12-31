@@ -7,7 +7,8 @@ local role = os.getenv("YHPCOOP_ROLE")
 if not role then return end
 
 local wait = role == "A" and 8 or 16 -- B reaches every exit later than A
-local map, since, last
+local map, since, last, clock
+local wasCaught = false
 local file = os.getenv("YHPCOOP_LOG")
 local function log(s)
     print(string.format("[YHPTest %s] %s\n", role, s))
@@ -37,7 +38,10 @@ LoopInGameThreadWithDelay(1000, function()
         if not pc:IsValid() then return end
         local world = pc:GetWorld()
         local now = world:GetFullName():match("([^%./]+)$")
-        if now ~= map then
+        local seconds = UEHelpers.GetGameplayStatics():GetTimeSeconds(world)
+        local reloaded = clock and seconds < clock
+        clock = seconds
+        if now ~= map or reloaded then
             map, since, last = now, os.time(), nil
             log("entered " .. map)
         end
@@ -56,19 +60,30 @@ LoopInGameThreadWithDelay(1000, function()
             for _, class in ipairs({ "PoolDrainValve_C", "ElevatorActivator_C" }) do
                 for _, a in ipairs(FindAllOf(class) or {}) do log("using " .. a:GetFName():ToString()) a:Interact() end
             end
-            if map == "11" then
+            if map == "11" and not wasCaught then
                 local s = one("Shopper_C")
-                if s then log("pretending the shopper caught us") s.Caught = true end
+                if s then log("pretending the shopper caught us") wasCaught = true s.Caught = true return end
             end
         end
-        if map == "11" and role == "A" then return end
+        if map == "11" and role == "A" and wasCaught and one("Shopper_C") == nil then return end -- spectating
         local trigger = one("LoadLevelTrigger_C")
         if trigger then
             pawn:K2_SetActorLocation(trigger.Box:K2_GetComponentLocation(), false, {}, true)
-        elseif t % 4 == 0 then
+        else
             local lift = one("ElevatorLoadLevel_C")
-            for _, e in ipairs(FindAllOf("ElevatorInteract_C") or {}) do if e.Destination then lift = e end end
-            if lift and lift:IsValid() and not lift.Used then log("pressing the exit button") lift:Interact(pawn) end
+            if not lift then
+                for _, e in ipairs(FindAllOf("ElevatorInteract_C") or {}) do
+                    if e:IsValid() and not e.Destination and e:GetFullName():find("/Maps/" .. map .. ".", 1, true) then lift = e end
+                end
+            end
+            if not lift or lift.Used then return end
+            -- Stand at the button first, as a player would. The mod listens for its sound.
+            if t % 4 == 1 and lift.Button:IsValid() then
+                pawn:K2_SetActorLocation(lift.Button:K2_GetActorLocation(), false, {}, true)
+            elseif t % 4 == 3 then
+                log("pressing the exit button")
+                lift:Interact(pawn)
+            end
         end
     end)
     if not ok then log("error: " .. tostring(err)) end
