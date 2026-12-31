@@ -48,7 +48,8 @@ function Coop.new(net, game)
     net:on("advance", function(section) c:setSection(section) c:proceed() end)
     net:on("reload", function(section, by)
         c:setSection(section)
-        if by ~= 0 and c.map ~= MENU then c:open(c.section) end
+        c.finished = false
+        if by == 0 then c:checkMap() elseif c.map ~= MENU then c:open(c.section) end
     end)
     net:on("unavailable", function(err)
         game:say("Co-op is off: start Host co-op.bat or Join co-op.bat (" .. err .. ")")
@@ -64,7 +65,7 @@ end
 
 function Coop:resetMap()
     self.gate, self.atGate, self.dead, self.spectating = nil, false, false, nil
-    self.leaving, self.buttonAt = false, nil
+    self.leaving, self.buttonAt, self.following = false, nil, false
 end
 
 function Coop:setSection(section)
@@ -85,7 +86,11 @@ function Coop:mapLoaded(map)
     self:resetMap()
     self.game:removeAvatars()
     if map == MENU then
-        if last == CREDITS and self.net:connected() then self.net:sendGate("end") end
+        -- If the others are already done, the section is back at the first one.
+        if last == CREDITS and self.section == CREDITS and self.net:connected() then
+            self.finished = true
+            self.net:sendGate("end")
+        end
         return
     end
     self:checkMap()
@@ -95,7 +100,10 @@ end
 function Coop:checkMap()
     local s = Coop.SECTIONS[self.map]
     if not s or not self.net:connected() or self.leaving then return end
-    if self.map ~= self.section then return self:open(self.section) end
+    -- After the credits, a player who starts again waits in the first section
+    -- until the others have finished too.
+    local early = self.finished and self.map == FIRST
+    if self.map ~= self.section and not early then return self:open(self.section) end
     if s.exit and not self.gate then self.gate = self.game:holdExit(s.exit) end
 end
 
@@ -107,6 +115,8 @@ function Coop:proceed()
     if self.gate and not self.dead and s and s.next == self.section then
         self.leaving = true
         self.game:releaseExit(self.gate, s.next)
+    elseif self.dead and self.net.players[self.spectating] then
+        self.following = true -- watch the ending, then leave with that player
     else
         self:open(self.section)
     end
@@ -161,7 +171,7 @@ function Coop:updateDeath()
 end
 
 function Coop:nextSpectate()
-    if not self.dead then return end
+    if not self.dead or self.following then return end
     local ids = {}
     for id, p in pairs(self.net.players) do
         if id ~= self.net.id and p.alive then ids[#ids + 1] = id end
@@ -178,20 +188,27 @@ function Coop:updatePlayers()
     local mine = Coop.SECTIONS[self.map].index
     for id, p in pairs(self.net.players) do
         if id ~= self.net.id then
-            local visible = p.alive and p.pos and p.pos.map == mine
+            local visible = p.alive and p.pos and p.pos.map == mine and self.map ~= CREDITS
             if visible then self.game:moveAvatar(id, p.pos, self.spectating ~= id)
             else self.game:hideAvatar(id) end
         end
     end
-    if self.dead then
+    if self.following then
+        local t = self.net.players[self.spectating]
+        if t and t.pos and t.pos.map == mine then self.game:spectate(t.pos)
+        else self:open(self.section) end
+    elseif self.dead then
         local t = self.net.players[self.spectating]
         if not (t and t.alive) then self:nextSpectate() t = self.net.players[self.spectating] end
         if t and t.pos and t.pos.map == mine then self.game:spectate(t.pos) end
     elseif self.frame % 2 == 0 then
         local p = self.game:playerPos()
-        if p then self.net:sendPos(p.x, p.y, p.z, p.pitch, p.yaw, p.roll, mine) end
+        if p then self.net:sendPos(p.x, p.y, p.z, p.pitch, p.yaw, p.roll, mine) else self:sendNowhere() end
     end
 end
+
+-- Tells the others that we are not in any section, for example in the menu.
+function Coop:sendNowhere() self.net:sendPos(0, 0, 0, 0, 0, 0, 0) end
 
 function Coop:tick()
     self.frame = self.frame + 1
@@ -203,7 +220,10 @@ function Coop:tick()
     end
     if self.game:mapChanged() then self:mapLoaded(map) end
     self.net:tick()
-    if not Coop.SECTIONS[self.map] then return end
+    if not Coop.SECTIONS[self.map] then
+        if self.net:connected() and self.frame % 15 == 0 then self:sendNowhere() end
+        return
+    end
     if self.net:connected() then
         if self.map == self.section and not self.leaving then
             self:updatePuzzles()
@@ -211,7 +231,8 @@ function Coop:tick()
         end
         self:updatePlayers()
     end
-    if self.gate and not self.leaving and not self.dead then self:updateGate() end
+    local waiting = self.net:connected() and self.map ~= self.section
+    if self.gate and not self.leaving and not self.dead and not waiting then self:updateGate() end
 end
 
 return Coop

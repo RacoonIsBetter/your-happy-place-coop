@@ -24,7 +24,7 @@ local function fakeGame(name)
     function g:holdExit(k) return { kind = k } end
     function g:exitPressed() local p = self.press and self.ready self.press = false return p end
     function g:exitReached() return self.reach end
-    function g:releaseExit(_, n) self.rode = true self.pending = { n, clock + 5 } end
+    function g:releaseExit(_, n) self.rode = true self.pending = { n, clock + (n == "12" and 150 or 5) } end
     function g:puzzles() return self.objs or {} end
     function g:puzzleUsed(p) return p.used == true end
     function g:usePuzzle(p) p.used = true p.remote = true if p.lever then self.ready = true end end
@@ -87,11 +87,16 @@ assert(ga.map == "11" and gb.map == "11")
 await("body hidden", function() return not gb.avatars[a.net.id].visible end)
 gb.isCaught = true await("retry", function() return ga.pending and gb.pending end) await("both reloaded", function() return not a.dead and not b.dead and not a.leaving and not b.leaving end)
 assert(ga.map == "11" and gb.map == "11")
-ga.isCaught = true run(60) goal(gb) both("12")
+ga.isCaught = true run(60) ga.watching = nil goal(gb) run(100)
+assert(ga.map == "11" and ga.watching and not ga.pending, "a dead player must watch the ending")
+both("12")
 assert(not a.dead)
-ga:load("MainMenu") run(60) assert(gb.map == "12") gb:load("MainMenu")
+ga:load("MainMenu") run(60) assert(gb.map == "12")
+ga:load("0") goal(ga) run(60) -- starts again before the other one is done
+assert(ga.map == "0" and gb.map == "12", "must wait for the other player to finish")
+gb:load("MainMenu")
 await("new game", function() return a.section == "0" and b.section == "0" end)
-run(30) assert(ga.map == "MainMenu" and gb.map == "MainMenu")
+run(30) assert(ga.map == "0" and gb.map == "MainMenu" and a.gate)
 -- Someone who leaves and comes back mid-game is taken to the others.
 ga:load("0") gb:load("0") both("0") pass("0_2")
 gb:load("MainMenu") run(30) gb:load("0") both("0_2")
