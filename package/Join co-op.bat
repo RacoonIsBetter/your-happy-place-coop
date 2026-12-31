@@ -1,5 +1,7 @@
 @echo off
 cd /d "%~dp0"
+rem Windows may unzip into a subfolder. Put the mod where the game looks for it.
+if exist "..\VHSLiminal.exe" if exist "..\ue4ss\Mods" xcopy /e /i /y /q "ue4ss\Mods\YHPCoop" "..\ue4ss\Mods\YHPCoop" >nul
 set /p ADDR=Host address: 
 set /p NAME=Your name: 
 set /p CODE=Join code: 

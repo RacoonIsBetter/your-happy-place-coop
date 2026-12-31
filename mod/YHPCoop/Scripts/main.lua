@@ -4,7 +4,8 @@ local Game = require("game")
 local Coop = require("coop")
 
 local game = Game.new(config)
-local coop = Coop.new(Net.new([[\\.\pipe\yhpcoop-up]], [[\\.\pipe\yhpcoop-down]]), game)
+local pipe = [[\\.\pipe\]] .. (os.getenv("YHPCOOP_PIPE") or "yhpcoop")
+local coop = Coop.new(Net.new(pipe .. "-up", pipe .. "-down"), game)
 
 local lastError
 LoopInGameThreadWithDelay(config.tickMs, function()

@@ -21,9 +21,9 @@ The only thing in the game that kills you is the shopper in the last playable se
 
 1. Go to the game's `Windows\VHSLiminal\Binaries\Win64` folder. It contains `VHSLiminal.exe`.
 2. Download UE4SS v4.0.0 from its [releases page](https://github.com/UE4SS-RE/RE-UE4SS/releases/tag/v4.0.0) and unzip it there, so that `dwmapi.dll` is next to `VHSLiminal.exe`.
-3. Unzip `YHPCoop.zip` into the same folder.
+3. Unzip `YHPCoop.zip` into the same folder. If Windows puts it in a `YHPCoop` subfolder, that is fine: the `.bat` files copy the mod into place when you run them.
 
-To uninstall, delete `dwmapi.dll`, the `ue4ss` folder, `yhpcoop.exe` and the two `.bat` files.
+To uninstall, delete `dwmapi.dll`, the `ue4ss` folder, the `YHPCoop` folder if there is one, `yhpcoop.exe` and the two `.bat` files.
 
 ## Play
 
