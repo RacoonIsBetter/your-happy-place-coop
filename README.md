@@ -3,7 +3,7 @@
 An unofficial co-op mod for [Your Happy Place](https://dark-knife15.itch.io/your-happy-place) by Dark_Knife15.
 Get the game from its itch.io page. This repository contains no game files, and the mod is not made or endorsed by the game's developer.
 
-**Status: first test version.** The networking and rules pass automated tests against a simulated game. It has not been tested in the real game yet.
+**Status: early version.** Two copies of the game on one PC have played it from the first section to the credits. It has not been tried between two PCs yet, or with 3 or 4 players.
 
 ## What it does
 
