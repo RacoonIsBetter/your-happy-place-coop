@@ -25,15 +25,39 @@ function Net:emit(name, ...)
     if fn then fn(...) end
 end
 
+-- Call every tick until it returns true. The helper may need a moment between
+-- the two pipes, so "up" stays open while "down" is retried.
 function Net:open()
     if self.up then return true end
-    local up = io.open(self.upPath, "wb")
-    if not up then return false end
-    local down = io.open(self.downPath, "rb")
-    if not down then up:close() return false end
-    up:setvbuf("full", 4096)
-    self.up, self.down = up, down
-    return true
+    self.tries = (self.tries or 0) + 1
+    if not self.half then
+        if self.tries % 60 ~= 1 then return false end
+        local up, err = io.open(self.upPath, "wb")
+        if not up then return self:openFailed(err) end
+        up:setvbuf("full", 4096)
+        self.half, self.halfTries = up, 0
+    end
+    local down, err = io.open(self.downPath, "rb")
+    if down then
+        self.up, self.down, self.half, self.tries, self.openError = self.half, down, nil, nil, nil
+        return true
+    end
+    self.halfTries = self.halfTries + 1
+    if self.halfTries > 60 then
+        self.half:close()
+        self.half = nil
+        return self:openFailed(err)
+    end
+    return false
+end
+
+-- Reports each reason once, not every retry.
+function Net:openFailed(err)
+    if err ~= self.openError then
+        self.openError = err
+        self:emit("unavailable", tostring(err))
+    end
+    return false
 end
 
 function Net:close()

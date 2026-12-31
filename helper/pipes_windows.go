@@ -2,13 +2,14 @@ package main
 
 import (
 	"io"
-	"net"
 	"os"
 
 	"github.com/Microsoft/go-winio"
+
+	"yhpcoop/internal/pair"
 )
 
-type gamePipes struct{ up, down net.Listener }
+type gamePipes struct{ pair *pair.Pair }
 
 // openPipes makes one pipe per direction: C file streams, which Lua uses,
 // cannot switch between reading and writing on a pipe.
@@ -28,18 +29,9 @@ func openPipes() (*gamePipes, error) {
 		up.Close()
 		return nil, err
 	}
-	return &gamePipes{up, down}, nil
+	return &gamePipes{pair.New(up, down)}, nil
 }
 
 func (p *gamePipes) accept() (io.ReadCloser, io.WriteCloser, error) {
-	r, err := p.up.Accept()
-	if err != nil {
-		return nil, nil, err
-	}
-	w, err := p.down.Accept()
-	if err != nil {
-		r.Close()
-		return nil, nil, err
-	}
-	return r, w, nil
+	return p.pair.Next()
 }

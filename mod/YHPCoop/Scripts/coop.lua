@@ -50,6 +50,9 @@ function Coop.new(net, game)
         c:setSection(section)
         if by ~= 0 and c.map ~= MENU then c:open(c.section) end
     end)
+    net:on("unavailable", function(err)
+        game:say("Co-op is off: start Host co-op.bat or Join co-op.bat (" .. err .. ")")
+    end)
     net:on("offline", function(reason)
         c.events = {}
         game:removeAvatars()
@@ -192,7 +195,7 @@ end
 
 function Coop:tick()
     self.frame = self.frame + 1
-    if not self.net.up and self.frame % 60 == 1 then self.net:open() end
+    if not self.net.up then self.net:open() end
     local map = self.game:currentMap()
     if not map then -- between maps, keep the connection served
         self.net:tick()
