@@ -108,8 +108,12 @@ function Game:holdExit(kind)
         end
     else
         local a = self:actors("ElevatorLoadLevel_C")[1]
-        for _, e in ipairs(self:actors("ElevatorInteract_C")) do
-            if e.Destination then a = e end
+        if not a then
+            -- Section 11 has no such elevator. There the exit is the one without
+            -- a destination; those with one are rides inside the section.
+            for _, e in ipairs(self:actors("ElevatorInteract_C")) do
+                if not e.Destination then a = e end
+            end
         end
         if a then
             local gate = { kind = kind, actor = a, ready = a.Active }
