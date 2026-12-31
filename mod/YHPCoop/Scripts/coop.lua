@@ -42,7 +42,9 @@ function Coop.new(net, game)
     end)
     net:on("dead", function(id, me)
         local p = net.players[id]
-        if me then game:say("You died. Press N to watch another player.")
+        if net.mode == "shareddeath" then
+            game:say((me and "You" or p and p.name or "Someone") .. " died. Everyone starts over.")
+        elseif me then game:say("You died. Press N to watch another player.")
         elseif p then game:say(p.name .. " died") end
     end)
     net:on("advance", function(section) c:setSection(section) c:proceed() end)
